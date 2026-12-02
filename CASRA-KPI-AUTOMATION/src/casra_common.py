@@ -264,7 +264,92 @@ def open_sap_session(username: str, password: str,
                      timeout_seconds: int = SAP_SESSION_TIMEOUT_SECONDS):
     """Log on and return a scripting session, or None if one never appears."""
     launch_sap_gui(username, password)
-    return attach_sap_session(timeout_seconds)
+    session = attach_sap_session(timeout_seconds)
+    if session is not None:
+        # Printed on every run so that when an extract does fail, the log already
+        # says which session it was driving and what was on screen.
+        print(f"  SAP session attached - {describe_sap_screen(session)}")
+    return session
+
+
+def describe_sap_screen(session) -> str:
+    """Summarise what a session is currently showing, for logs and error messages.
+
+    Every lookup is guarded: this is called when something has already gone
+    wrong, and it must not raise on top of the real error.
+    """
+    parts = []
+    for label, read in (
+        ("transaction", lambda: session.info.transaction),
+        ("program", lambda: session.info.program),
+        ("screen", lambda: session.info.screenNumber),
+        ("title", lambda: session.findById("wnd[0]").text),
+    ):
+        try:
+            value = read()
+        except Exception:
+            continue
+        if str(value).strip():
+            parts.append(f"{label}={value!r}")
+
+    try:
+        parts.append(f"POPUP OPEN: {session.findById('wnd[1]').text!r}")
+    except Exception:
+        pass
+
+    try:
+        status = session.findById("wnd[0]/sbar").text
+        if str(status).strip():
+            parts.append(f"status bar={status!r}")
+    except Exception:
+        pass
+
+    return ", ".join(parts) or "(could not read the screen)"
+
+
+def start_transaction(session, tcode: str) -> None:
+    """Start a transaction from wherever the session happens to be.
+
+    The '/n' prefix ends whatever transaction is already running first. Without
+    it, typing the code into the command field only works from the SAP Easy
+    Access screen, and does nothing at all when the session is already inside
+    another transaction - which is how a session left over from an earlier run,
+    or one the operator already had open, turns into "The control could not be
+    found by id" on the first field of the selection screen.
+    """
+    session.findById("wnd[0]").maximize()
+    session.findById("wnd[0]/tbar[0]/okcd").text = f"/n{tcode}"
+    session.findById("wnd[0]").sendVKey(0)
+
+
+def require_control(session, control_id: str, tcode: str,
+                    retries: int = 10, wait_seconds: int = 1):
+    """Wait for a control to appear, and say what is on screen if it never does.
+
+    Covers the slow case (the selection screen had not finished painting) and
+    turns the wrong-screen case into an error that names the cause instead of a
+    bare COM "control could not be found by id".
+    """
+    last_error = None
+    for _ in range(retries):
+        try:
+            return session.findById(control_id)
+        except Exception as exc:
+            last_error = exc
+            time.sleep(wait_seconds)
+
+    raise RuntimeError(
+        f"{tcode}: the selection screen never appeared.\n"
+        f"  Waited {retries * wait_seconds}s for: {control_id}\n"
+        f"  SAP is showing: {describe_sap_screen(session)}\n"
+        f"\n"
+        f"  If a popup is listed above, clear it in SAP GUI and run again.\n"
+        f"  If an unrelated transaction is listed, close the SAP sessions you\n"
+        f"  already have open and run again: the script attaches to the first\n"
+        f"  session SAP GUI reports, which is not always the one it logged on.\n"
+        f"  If {tcode} is listed but the field is not, the selection screen\n"
+        f"  itself has changed and the recording needs redoing."
+    ) from last_error
 
 
 def close_sap_session(session) -> None:

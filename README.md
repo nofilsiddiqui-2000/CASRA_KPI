@@ -212,6 +212,28 @@ debugging; leave it blank for a normal pipeline run.
 Live mode drives **MM03** through SAP GUI scripting, so it needs an SAP logon (`config.txt`
 credentials, same `PR2` / client `320` as the extracts) and SAP GUI scripting enabled.
 
+### When an SAP extract fails
+
+`The control could not be found by id` means the transaction's selection screen
+was not on screen when the script reached for a field. The extract now waits for
+the screen and, if it never arrives, prints the transaction, screen number,
+window title, any open popup and the status bar instead of a bare COM error.
+
+Usual causes, in order:
+
+1. **An SAP session was already open.** The script attaches to the first session
+   SAP GUI reports, which is not always the one it just logged on. Close your
+   other SAP windows and run again.
+2. **A popup was covering the main window** - a logon message, or the multiple-
+   logon warning. Clear it in SAP GUI and run again. The script deliberately
+   does not click these away itself: one of the multiple-logon options ends your
+   other sessions.
+3. **The selection screen changed.** If the error names the right transaction but
+   the field is still missing, the recording needs redoing.
+
+The transaction is started as `/n<tcode>`, so it no longer matters which screen
+the session was parked on.
+
 ### Data Quality file
 
 Downloaded by hand each month into `LookUp Tables`. It is found by pattern

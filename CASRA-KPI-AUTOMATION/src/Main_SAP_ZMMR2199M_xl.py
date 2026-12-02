@@ -17,6 +17,8 @@ from casra_common import (
     open_sap_session,
     parse_date_range,
     read_config,
+    require_control,
+    start_transaction,
 )
 
 EXPORT_DIR = SAP_DIR / "ZMMR2199M"
@@ -111,9 +113,8 @@ def save_rows_to_xlsx(headers, rows, xlsx_path, sheet_name="ZMMR2199M"):
 def run_extract(session, date_from, date_to, export_dir, txt_file_name,
                 txt_file_path, xlsx_file_path):
     """Drive ZMMR2199M and leave the finished .xlsx at xlsx_file_path."""
-    session.findById("wnd[0]").maximize()
-    session.findById("wnd[0]/tbar[0]/okcd").text = "ZMMR2199M"
-    session.findById("wnd[0]").sendVKey(0)
+    start_transaction(session, "ZMMR2199M")
+    require_control(session, "wnd[0]/usr/ctxtSO_ERSDA-LOW", "ZMMR2199M")
 
     session.findById("wnd[0]/tbar[1]/btn[17]").press()
     session.findById("wnd[1]/usr/cntlALV_CONTAINER_1/shellcont/shell").selectedRows = "0"

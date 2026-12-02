@@ -18,6 +18,8 @@ from casra_common import (
     open_sap_session,
     parse_date_range,
     read_config,
+    require_control,
+    start_transaction,
 )
 
 EXPORT_DIR = SAP_DIR / "ZMNM"
@@ -94,9 +96,8 @@ def enter_created_by(session, user_ids):
 
 def run_extract(session, date_from, date_to, created_by, txt_file_path, xlsx_file_path):
     """Drive ZMNM and leave the finished .xlsx at xlsx_file_path."""
-    session.findById("wnd[0]").maximize()
-    session.findById("wnd[0]/tbar[0]/okcd").text = "ZMNM"
-    session.findById("wnd[0]").sendVKey(0)
+    start_transaction(session, "ZMNM")
+    require_control(session, "wnd[0]/usr/ctxtSO_ERSDA-LOW", "ZMNM")
 
     # low date
     session.findById("wnd[0]/usr/ctxtSO_ERSDA-LOW").setFocus()
